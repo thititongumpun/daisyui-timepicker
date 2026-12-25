@@ -192,7 +192,8 @@ You can also type directly into the field. Digits auto-insert a colon
 `9:30` works too. In 12h mode a trailing `am`/`pm` is accepted (`9pm`,
 `9:30 a.m.`) — while the text contains letters the field is not rewritten, and
 it normalises to the display form (`9:00 PM`) on blur. Unparsable text reverts
-to the last valid value on blur rather than being kept.
+to the last valid value on blur rather than being kept. Deleting all the text
+clears the value on blur.
 
 ## hour-cycle
 

@@ -116,6 +116,8 @@ export class DaisyTimePicker extends Base {
   /** Set while a setter writes its own attribute back, to break the loop. */
   #reflecting = false
   #built = false
+  /** An attribute changed while the user was inside the panel; hidePicker() paints it. */
+  #stale = false
   #open = false
   #valueAtOpen = ''
 
@@ -303,6 +305,7 @@ export class DaisyTimePicker extends Base {
   /** Back to the `value` attribute, silently: a reset fires no input/change. */
   formResetCallback(): void {
     this.#setValue(this.defaultValue)
+    this.#syncText()
     this.#valueAtOpen = this.#value
   }
 
@@ -578,7 +581,8 @@ export class DaisyTimePicker extends Base {
   /** Full rebuild + repaint, skipped while the user is inside an open panel. */
   #rebuild(): void {
     if (!this.#built) return
-    if (this.#open && this.contains(document.activeElement)) return
+    this.#stale = this.#open && this.contains(document.activeElement)
+    if (this.#stale) return
     this.#rebuildOptions()
     this.#render()
   }
@@ -670,9 +674,16 @@ export class DaisyTimePicker extends Base {
     this.#render()
   }
 
-  /** Commit from a user gesture: normalise, repaint, fire `input`. */
-  #commit(minutes: number): void {
-    const next = format(minutes)
+  /** Drop half-typed text. #setValue() skips the repaint when the value never moved. */
+  #syncText(): void {
+    if (!this.#built) return
+    this.#syncTrigger()
+    this.#syncForm()
+  }
+
+  /** Commit from a user gesture: normalise, repaint, fire `input`. `null` clears. */
+  #commit(minutes: number | null): void {
+    const next = minutes === null ? '' : format(minutes)
     if (next === this.#value) return
     this.#value = next
     this.#render()
@@ -709,6 +720,7 @@ export class DaisyTimePicker extends Base {
     this.#root.classList.add('dropdown-close')
     this.#trigger.setAttribute('aria-expanded', 'false')
     document.removeEventListener('pointerdown', this.#onDocPointerDown, true)
+    if (this.#stale) this.#rebuild()
     // Decide before focusing: focus() re-enters #onTriggerFocus, which resnapshots.
     const moved = this.#value !== this.#valueAtOpen
     // Tab-out is a legitimate commit path and this is not a focus trap, so when
@@ -791,11 +803,11 @@ export class DaisyTimePicker extends Base {
     if (moved) this.dispatchEvent(new Event('input', { bubbles: true }))
   }
 
-  /** Normalise typed text, or revert the display rather than blanking it. */
+  /** Normalise typed text. Emptied text clears the value; garbage reverts the display. */
   #normalizeTyped(): void {
     const m = parseTyped(this.#trigger.value, this.#hc)
-    if (m !== null) this.#commit(m)
-    this.#syncTrigger()
+    if (m !== null || this.#trigger.value.trim() === '') this.#commit(m)
+    this.#syncText()
   }
 
   #onTriggerBlur = (): void => {
@@ -842,6 +854,7 @@ export class DaisyTimePicker extends Base {
       if (!this.#open) return
       e.preventDefault()
       this.#setValue(this.#valueAtOpen) // silent restore: no input, no change
+      this.#syncText()
       this.hidePicker()
       return
     }
