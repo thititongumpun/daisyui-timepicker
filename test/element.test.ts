@@ -518,6 +518,17 @@ describe('build once, patch after', () => {
     expect(opts(el, 'h')[9].getAttribute('aria-disabled')).toBe('true')
   })
 
+  it('paints an attribute change made while open as soon as the panel closes', () => {
+    const el = mk({ value: '09:00', step: '900' })
+    el.showPicker()
+    ;(col(el, 'h') as HTMLDivElement).focus()
+    el.min = '12:00'
+    el.step = 1800
+    el.hidePicker()
+    expect(opts(el, 'h')[9].getAttribute('aria-disabled')).toBe('true')
+    expect(opts(el, 'm').map(o => o.textContent)).toEqual(['00', '30'])
+  })
+
   it('option ids are stable and share the instance prefix', () => {
     const el = mk()
     const prefix = trig(el).id.replace(/-input$/, '')
@@ -755,6 +766,36 @@ describe('event matrix', () => {
     expect(log).toEqual([])
   })
 
+  it('clearing the text clears the value on blur, with one input and one change', () => {
+    const el = mk({ value: '08:15' })
+    trig(el).focus()
+    const { log } = record(el)
+    type(el, '')
+    expect(el.value).toBe('08:15') // not yet: select-all + retype passes through ''
+    expect(log).toEqual([])
+    trig(el).blur()
+    expect(el.value).toBe('')
+    expect(trig(el).value).toBe('')
+    expect(log.length).toBe(2)
+  })
+
+  it('Escape and reset restore the text too, even when the value never moved', () => {
+    const el = mk({ value: '08:15' })
+    trig(el).focus()
+    el.showPicker()
+    for (const text of ['', '9']) {
+      type(el, text)
+      kd(trig(el), 'Escape')
+      expect(trig(el).value).toBe('08:15')
+      type(el, text)
+      el.formResetCallback()
+      expect(trig(el).value).toBe('08:15')
+      el.showPicker()
+    }
+    trig(el).blur()
+    expect(el.value).toBe('08:15')
+  })
+
   it('Escape restores the value at open and fires zero change', () => {
     const el = mk({ value: '09:00' })
     const { log } = record(el)
@@ -981,6 +1022,8 @@ describe('form association', () => {
         spy.sv.length = 0
         type(el, '99')
         expect(spy.sv.at(-1)?.[0]).toEqual({ badInput: true })
+        trig(el).blur() // the text reverts, so the field must not stay invalid
+        expect(spy.sv.at(-1)?.[0]).toEqual({})
       })
     })
 
